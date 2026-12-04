@@ -53,7 +53,7 @@ Obsidian 노트 본문의 Jira 키는 작업 단위를 정하지 않고 티켓�
 
 ## 활동 출처(`last_at`)
 
-`detail.last_at`이 있는 노드가 활동 출처입니다. 세션 로그를 읽는 모드에서는 세션만 `last_at`을 가집니다. 아래 다른 출처의 시각은 세션 로그를 읽지 않을 때 작업공간 경쟁에 사용합니다. `model.think()`는 활동 출처 중 작업공간에 포함할 항목을 선택하고, 나머지 노드는 출처에서 퍼진 활성으로 밝기가 정해집니다.
+`detail.last_at`이 있는 노드가 활동 출처입니다. 세션 로그를 읽는 모드에서는 세션과, 세션 없이 최근 10분(`LIVE_FILE_SEC`) 안에 직접 고친 Obsidian 노트만 `last_at`을 가집니다. 아래 다른 출처의 시각은 세션 로그를 읽지 않을 때 작업공간 경쟁에 사용합니다. `model.think()`는 활동 출처 중 작업공간에 포함할 항목을 선택하고, 나머지 노드는 출처에서 퍼진 활성으로 밝기가 정해집니다.
 
 | 출처 | 노드 | `last_at` |
 | --- | --- | --- |
@@ -64,7 +64,7 @@ Obsidian 노트 본문의 Jira 키는 작업 단위를 정하지 않고 티켓�
 | Notion 페이지 | `notion:<id>` | `last_edited_time` |
 | Obsidian 노트 | `obsidian:<vault>:<경로>` | 파일 수정 시각 |
 
-백그라운드(`running`)는 Claude가 일하는데 내가 입력하지 않는 세션, 또는 진행 중인 내 티켓 가운데 작업공간 단위에 들지 못한 것입니다.
+백그라운드(`running`)는 Claude가 일하는데 내가 입력하지 않는 세션, 또는 진행 중인 내 티켓 가운데 작업공간 단위에 들지 못한 것입니다. 세션이 고치고 있는 Obsidian 노트는 활동 출처가 아니어도 그 세션의 `focus`나 `running` 역할을 함께 받습니다([Obsidian vault 출처](design/obsidian-source.md)).
 
 리뷰 요청과 내 PR은 제목의 Jira 키가 가리키는 작업 단위로 들어가고, 없으면 `review`, `sent` 묶음에 모입니다. 저장소 자체가 작업 단위가 아닌 저장소와 작업 단위가 정해지지 않은 노드는 `common`이 됩니다. `common` 노드는 패널 목록에 넣지 않습니다. 뇌에는 `common` 가운데 저장소만 올리고, 이어진 노드들의 가운데에 놓아 여러 단위가 함께 쓰는 저장소가 단위 사이를 잇게 합니다. 뇌에 이어진 노드가 없는 저장소는 그리지 않습니다.
 
@@ -127,7 +127,7 @@ Obsidian 노트 본문의 Jira 키는 작업 단위를 정하지 않고 티켓�
 | `days` | 기간 (일) |
 | `focus_level` | 몰입 정도 0..1 |
 | `handoff` | PR을 Claude에게 맡길 수 있는지 (`claude` CLI가 있고 `sources`에 `claude_code`가 있을 때 `true`). `false`면 화면이 '맡긴 일' 칸을 숨깁니다 |
-| `units[]` | 작업 단위: `id`, `name`, `auto_name`, `title`(세션 모드에서는 가장 최근 세션 제목), `profile`, `sessions`, `keys`, `working`, `count`, `updated`, `glow` |
+| `units[]` | 작업 단위: `id`, `name`, `auto_name`, `title`(세션 모드에서는 가장 최근 세션 제목, 세션이 없는 단위는 자기 활동의 제목), `profile`, `sessions`, `keys`, `working`, `count`, `updated`, `glow` |
 | `nodes[]` | `id`, `name`, `kind`, `profile`, `glow`, `status`(`active`·`dormantRelevant`·`archived`), `roles`(`focus`·`running`·`review`·`sent`), `detail`(아래) |
 | `edges[]` | 노드 id 두 개 |
 | `hosts[]` | `remotes`에 적은 다른 서버의 상태: `name`, `ok`, `error`(연결되지 않은 이유), `seen`(마지막으로 받은 시각, 초). 없으면 빈 목록 |
@@ -170,6 +170,7 @@ Obsidian 노트 본문의 Jira 키는 작업 단위를 정하지 않고 티켓�
 | `waiting` | 세션이 나에게 묻고 아직 답을 받지 못한 질문(24시간 안): `id`, `at`, `tool`(`AskUserQuestion`·`ExitPlanMode`·`request_user_input`), `questions[]`(`question`, `options[]`, 계획이면 `detail`). 답하면 사라집니다 |
 | `review_state`, `reviewers`, `author` | 리뷰 상태·리뷰어·작성자 |
 | `jira_status` | Jira 상태 |
+| `edited_by` | Obsidian 노트를 최근 1시간 안에 고친 이 컴퓨터의 세션 이름(바꾼 이름이 있으면 그 이름). 여러 개면 줄을 바꿔 적습니다 |
 | `auto_name` | 사용자가 바꾸기 전 자동 이름 |
 
 ## `GET /reviews?url=<PR 주소>`

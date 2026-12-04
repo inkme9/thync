@@ -95,6 +95,10 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
     # With session logs the sessions describe my work; commits would only add a unit per branch and merge.
     commits = github.my_commits() if "github" in SOURCES and not SESSIONS else []
     pages = notion.recent_pages(now) if "notion" in SOURCES else []
+    notes = [n for n in (obsidian.recent_notes(now) if "obsidian" in SOURCES else []) if now - n["at"] <= window]
+    # A file a session edited that is one of these notes joins the note instead of becoming a file node.
+    note_at = {obsidian.same_file(n["path"]): f"obsidian:{n['vault']}:{n['rel']}" for n in notes}
+    edited: dict[str, list[str]] = {}  # note -> sessions that edited it in the last FILES_SEC
     nodes: dict[str, dict] = {}
     edges: set[tuple[str, str]] = set()
     units: dict[str, dict] = {}
@@ -119,7 +123,8 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
     def unit(ukey, uname, title, profile, last, keys=(), glow=0.0, working=False, session=False):
         u = units.setdefault(ukey, {"id": ukey, "name": uname, "title": title, "keys": [], "profile": profile,
                                     "updated": 0, "glow": 0.0, "sessions": 0, "working": False})
-        if last > u["updated"] and (session or not SESSIONS):  # with session logs, sessions alone order and title units
+        # With session logs, sessions alone order and title the units they are in; any other unit its own activity.
+        if last > u["updated"] and (session or not SESSIONS or not u["sessions"]):
             u["updated"], u["title"] = int(last), title
         u["glow"] = max(u["glow"], glow)
         u["sessions"] += session
@@ -135,13 +140,13 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
             return f"branch:{repo}:{branch}", title
         return (f"repo:{repo}", repo) if repo else own
 
-    def touch(nid, at, ukey, **detail):
+    def touch(nid, at, ukey, source=False, **detail):
         """Make a node an activity source, keeping the details of its latest activity. With session logs the
-        sessions stay the only sources, so the brain behaves as before; commits, tickets and pages only add nodes."""
+        sessions stay the only sources unless `source` says otherwise; commits, tickets and pages only add nodes."""
         d = nodes[nid]["detail"]
         if at >= d.get("at", 0):
             d.update(at=at, updated=int(at), unit=ukey, **detail)
-            if not SESSIONS:
+            if source or not SESSIONS:
                 d.update(last_at=at, act=model.retention(now - at))
         return nid
 
@@ -237,10 +242,16 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
                                              | {f"key:{k}" for k in keys}
                                              | ({f"pr:{reflex_url}"} if reflex_url else set()))
 
-        # Files Claude edited in the last hour.
-        files = sorted(((fp, ts) for fp, ts in s.files.items() if epoch(ts) > now - FILES_SEC),
-                       key=lambda x: x[1])[-FILES_PER_SESSION:]
-        for fp, ts in files:
+        # Files Claude edited in the last hour. One that is an Obsidian note joins the note, whatever the cap on
+        # file nodes; a session on another machine edits that machine's files, not this vault.
+        files = sorted(((fp, ts) for fp, ts in s.files.items() if epoch(ts) > now - FILES_SEC), key=lambda x: x[1])
+        if note_at and not host:
+            for fp, _ in files:
+                note = note_at.get(obsidian.same_file(fp))
+                if note and sid not in edited.setdefault(note, []):
+                    edited[note].append(sid)
+            files = [(fp, ts) for fp, ts in files if obsidian.same_file(fp) not in note_at]
+        for fp, ts in files[-FILES_PER_SESSION:]:
             live = running and epoch(ts) > now - LIVE_FILE_SEC
             # The same path on two machines is two files.
             edge(sid, node(f"file:{host}:{fp}" if host else f"file:{fp}", Path(fp).name, "dailyNote", profile,
@@ -334,7 +345,6 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
 
     # Obsidian notes edited recently (docs/design/obsidian-source.md). They come after every other source, so a
     # PR or ticket node that exists already only gains an edge and keeps its kind, profile, details and unit.
-    notes = [n for n in (obsidian.recent_notes(now) if "obsidian" in SOURCES else []) if now - n["at"] <= window]
     by_name: dict[tuple[str, str], list[str]] = {}  # (vault, lowercased title) -> notes, for [[links]]
     by_tag: dict[tuple[str, str], list[tuple[str, str, str]]] = {}  # (vault, tag) -> (note, unit, profile)
     for n in notes:
@@ -346,7 +356,13 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
         ukey, uname = unit_of(tkeys, "", "", (nid, title), title)
         ukey = moved.get(ukey, ukey)
         unit(ukey, uname, title, PROFILE_WORK if tkeys else profile, n["at"], tkeys)
-        touch(node(nid, title, "dailyNote", profile, kind_label="Obsidian 노트", text=title, url=n["url"]), n["at"], ukey)
+        for sid in edited.get(nid, []):
+            edge(nid, sid)
+        # A fresh note no session edited in the last hour was edited by hand: my activity, like a prompt.
+        # ponytail: a session edit in the last FILES_SEC claims the note, even if I edited it after that.
+        by_hand = now - n["at"] < LIVE_FILE_SEC and nid not in edited
+        touch(node(nid, title, "dailyNote", profile, kind_label="Obsidian 노트", text=title, url=n["url"]),
+              n["at"], ukey, source=by_hand)
         for k in tkeys + bkeys:
             if f"jira:{k}" not in nodes:
                 # A ticket only the body names is drawn with the note but marked a mention, so that its Jira
@@ -405,6 +421,14 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
         n = nodes.get(f"jira:{key}")  # absent when the ticket is older than the selected period
         if n and t.get("status", "").lower() not in JIRA_TODO | JIRA_DONE and n["detail"]["unit"] not in ws_units:
             n["roles"].append("running")
+    # A note a session edited that changed in the last LIVE_FILE_SEC shines with that session: focused or in the
+    # background. The note's own time counts, not the logged tool call, which a permission prompt can delay.
+    for nid, sids in edited.items():
+        if now - nodes[nid]["detail"]["at"] < LIVE_FILE_SEC:
+            for sid in sids:
+                roles = [r for r in ("focus", "running") if r in nodes[sid]["roles"] and r not in nodes[nid]["roles"]]
+                nodes[nid]["roles"] += roles
+                nodes[nid]["glow"] = max(nodes[nid]["glow"], 0.55 if nodes[nid]["roles"] else 0.0)
     model.mark_live(now, nodes, edges)
 
     # Names changed by hand: node names in names.json, unit names in the card file's title.
@@ -412,6 +436,8 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
     for n in nodes.values():
         n["detail"]["auto_name"] = n["name"]
         n["name"] = names.get(n["id"], n["name"])
+    for nid, sids in edited.items():
+        nodes[nid]["detail"]["edited_by"] = "\n".join(dict.fromkeys(nodes[sid]["name"] for sid in sids))
     card_files = read_cards()
     for u in units.values():
         u["auto_name"] = u["name"]
