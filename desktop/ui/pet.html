@@ -6,10 +6,28 @@
   <style>
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; }
     canvas { display: block; width: 260px; height: 200px; cursor: pointer; }
+    dialog { box-sizing: border-box; width: 244px; padding: 14px; border: 1px solid #62708a; border-radius: 12px; background: #181e2a; color: #f3f6ff; font: 12px -apple-system, sans-serif; }
+    dialog::backdrop { background: transparent; }
+    h1 { margin: 0 0 10px; font-size: 14px; }
+    fieldset { margin: 0; padding: 0; border: 0; }
+    #pet-image-file { width: 100%; font: inherit; }
+    #pet-image-status { min-height: 28px; margin: 8px 0 3px; }
+    .appearance-actions { display: flex; justify-content: space-between; }
   </style>
 </head>
 <body>
   <canvas id="pet" width="260" height="200"></canvas>
+  <dialog id="pet-appearance" aria-labelledby="pet-appearance-title">
+    <h1 id="pet-appearance-title">캐릭터 이미지</h1>
+    <fieldset id="pet-image-controls">
+      <input id="pet-image-file" type="file" aria-label="이미지 파일 선택" accept="image/png,image/jpeg,image/webp">
+      <p id="pet-image-status" role="status">PNG, JPEG, WebP · 최대 10MB</p>
+      <div class="appearance-actions">
+        <button id="pet-image-reset" type="button">기본 구름</button>
+        <form method="dialog"><button>닫기</button></form>
+      </div>
+    </fieldset>
+  </dialog>
   <script src="pet.js"></script>
 </body>
 </html>

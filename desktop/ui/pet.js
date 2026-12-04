@@ -1,7 +1,7 @@
 // The thync cloud: wanders the screen in its own small transparent window and shows what thync sees.
 //   waiting  a session asks me something: stops, pushes its shades up, bounces, shows the question; notifies once
 //   done     a long or background run just ended: stops, hops, shows which one; notifies once
-//   working  Claude works on its own: lightning flickers, it moves faster, a count shows
+//   working  an agent works on its own: lightning flickers, it moves faster, a count shows
 //   focus    I am working: calm cyan glow
 //   idle     nothing going on: shades on, slow drift
 //   offline  the hub does not answer: grey, sinks, dozes; it starts the hub once
@@ -15,6 +15,10 @@ const win = tw.getCurrentWindow();
 const W = 260, H = 200, CX = 130, CY = 132;           // canvas size and the cloud's center
 const canvas = document.getElementById("pet");
 const ctx = canvas.getContext("2d");
+const appearance = document.getElementById("pet-appearance");
+const PET_IMAGE_KEY = "thync.pet-image";
+const PET_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+let petImage = null;
 const ratio = window.devicePixelRatio || 1;
 canvas.width = W * ratio;
 canvas.height = H * ratio;
@@ -46,7 +50,7 @@ let blinkAt = performance.now() + 2500;
 // A run counts as finished when a session goes from working to its turn ended. Short interactive turns end every
 // minute or so, so only background runs or runs that worked for LONG_RUN_MS without a break are announced.
 const LONG_RUN_MS = 2 * 60 * 1000, DONE_MS = 20000;
-let working = new Map();    // session -> { since, background } while Claude works on it
+let working = new Map();    // session -> { since, background } while an agent works on it
 let done = null;            // { session: last finished, more: how many others finished with it, until }
 
 // --- status ---------------------------------------------------------------------------------------------
@@ -94,7 +98,7 @@ function noticeFinished() {
   }
   working = next;
   for (const s of finished) {
-    invoke("notify", { title: "thync · 끝났어요", body: `${s.host || "이 Mac"} · ${s.title}` }).catch(() => {});
+    invoke("notify", { title: `thync · ${completionMessage(s)}`, body: `${s.host || "이 Mac"} · ${s.title}` }).catch(() => {});
   }
   if (finished.length) {
     done = { session: finished[finished.length - 1], more: finished.length - 1, until: performance.now() + DONE_MS };
@@ -122,7 +126,7 @@ async function pickTarget(now) {
 
 let lastMove = 0;
 async function move(now) {
-  if (!pos || dragging || hovered || now < pausedUntil) return;
+  if (!pos || dragging || hovered || appearance.open || now < pausedUntil) return;
   const speed = LOOK[mood].speed;
   if (!speed) return;
   if (!target) { await pickTarget(now); return; }
@@ -159,6 +163,26 @@ function drawCloud(t) {
   ctx.fillStyle = "rgba(0,0,0,0.18)";
   ctx.beginPath(); ctx.ellipse(cx, CY + 52, 52 - bob, 7, 0, 0, Math.PI * 2); ctx.fill();
 
+  if (petImage) {
+    ctx.save();
+    ctx.shadowColor = look.aura;
+    ctx.shadowBlur = 16;
+    ctx.globalAlpha = grey ? 0.45 : 1;
+    ctx.drawImage(petImage, cx - petImage.naturalWidth / 2, cy - petImage.naturalHeight / 2);
+    ctx.restore();
+  } else {
+    drawCloudBody(cx, cy, t, grey, look);
+  }
+
+  if (mood === "working") drawBolts(cx, cy, t);
+  if (mood === "offline") drawZzz(cx, cy, t);
+  if (status && status.reviews > 0 && mood !== "offline") drawLetter(cx, cy, t);
+  if (mood === "working" && status) badge(cx + 52, cy - 34, `⚡${status.working}`, look.aura);
+  if (mood === "done") drawCheck(cx, cy, t);
+  if (status && status.waiting.length > 1) badge(cx + 52, cy - 34, `${status.waiting.length}`, look.aura);
+}
+
+function drawCloudBody(cx, cy, t, grey, look) {
   drawTail(cx, cy, t, grey);
 
   // aura
@@ -184,13 +208,7 @@ function drawCloud(t) {
   ctx.fillRect(cx - 80, cy + 18, 160, 40);
   ctx.restore();
 
-  if (mood === "working") drawBolts(cx, cy, t);
   drawFace(cx, cy, t);
-  if (mood === "offline") drawZzz(cx, cy, t);
-  if (status && status.reviews > 0 && mood !== "offline") drawLetter(cx, cy, t);
-  if (mood === "working" && status) badge(cx + 52, cy - 34, `⚡${status.working}`, look.aura);
-  if (mood === "done") drawCheck(cx, cy, t);
-  if (status && status.waiting.length > 1) badge(cx + 52, cy - 34, `${status.waiting.length}`, look.aura);
 }
 
 // A round, fluffy pompom on the cloud's back, like a bunny tail: it sits on the side away from where the cloud
@@ -335,11 +353,11 @@ function drawBubble() {
       w.answerable ? "눌러서 답하기" : w.app_url ? `눌러서 ${appName(w.app_url)} 앱에서 답하기` : "세션에서 답해 주세요"];
   } else if (mood === "done") {
     const s = done.session;
-    lines = [`✓ ${s.host || "이 Mac"} · ${s.title}`, done.more ? `외 ${done.more}개도 끝났어요` : "Claude 가 일을 마쳤어요",
+    lines = [`✓ ${s.host || "이 Mac"} · ${s.title}`, `${completionMessage(s)}${done.more ? ` · 외 ${done.more}개` : ""}`,
       s.app_url ? `눌러서 ${appName(s.app_url)} 앱에서 열기` : "눌러서 thync 열기"];
   } else if (hovered) {
     lines = mood === "offline" ? ["thync 허브에 연결하지 못했어요", ...(statusError ? [statusError] : []), "메뉴 막대에서 켤 수 있어요"]
-      : [`집중 ${status.focus} · Claude 작업 ${status.working} · 리뷰 ${status.reviews}`,
+      : [`집중 ${status.focus} · 작업 ${status.working} · 리뷰 ${status.reviews}`,
         ...(status.hosts || []).map((h) => `${h.name} ${h.ok ? "연결됨" : "끊김"}`), "눌러서 thync 열기"];
   }
   if (!lines) return;
@@ -358,6 +376,12 @@ function drawBubble() {
 }
 
 const appName = (url) => (url.startsWith("codex:") ? "Codex" : "Claude");
+
+function completionMessage(session) {
+  if (session.source === "codex") return "Codex가 일을 마쳤어요";
+  if (session.source === "claude_code") return "Claude가 일을 마쳤어요";
+  return session.app_url ? `${appName(session.app_url)}가 일을 마쳤어요` : "작업이 끝났어요";
+}
 
 // Where a click goes: the session in its app for what the bubble shows, if that app runs it; otherwise thync.
 function clickTarget() {
@@ -393,7 +417,9 @@ function hexA(hex, a) {
 let down = null;
 canvas.addEventListener("pointerenter", () => { hovered = true; });
 canvas.addEventListener("pointerleave", () => { hovered = false; });
-canvas.addEventListener("pointerdown", (e) => { down = { x: e.screenX, y: e.screenY }; });
+canvas.addEventListener("pointerdown", (e) => {
+  if (e.button === 0) down = { x: e.screenX, y: e.screenY };
+});
 canvas.addEventListener("pointermove", async (e) => {
   if (!down || dragging || Math.hypot(e.screenX - down.x, e.screenY - down.y) < 4) return;
   dragging = true;
@@ -406,7 +432,8 @@ canvas.addEventListener("pointermove", async (e) => {
     dragging = false;
   }
 });
-canvas.addEventListener("pointerup", () => {
+canvas.addEventListener("pointerup", (e) => {
+  if (e.button !== 0) return;
   if (down) {
     const url = clickTarget();
     invoke(url ? "open_session" : "open_thync", url ? { url } : {}).catch(() => {});
@@ -414,6 +441,85 @@ canvas.addEventListener("pointerup", () => {
   }
   down = null;
 });
+
+// Only the resized raster is stored, so it still works when the original file moves.
+async function rasterizePetImage(file) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const resized = document.createElement("canvas");
+    const scale = Math.min(140 / bitmap.width, 96 / bitmap.height);
+    resized.width = Math.max(1, Math.round(bitmap.width * scale));
+    resized.height = Math.max(1, Math.round(bitmap.height * scale));
+    resized.getContext("2d").drawImage(bitmap, 0, 0, resized.width, resized.height);
+    return resized.toDataURL("image/png");
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function loadPetImage(data) {
+  const image = new Image();
+  image.src = data;
+  await image.decode();
+  return image;
+}
+
+function setupAppearance() {
+  const file = document.getElementById("pet-image-file");
+  const controls = document.getElementById("pet-image-controls");
+  const feedback = document.getElementById("pet-image-status");
+  const hint = feedback.textContent;
+  const open = () => {
+    if (appearance.open) return;
+    feedback.textContent = hint;
+    appearance.showModal();
+  };
+  win.listen("choose-pet-image", open);
+  canvas.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    open();
+  });
+  appearance.addEventListener("cancel", (event) => {
+    if (controls.disabled) event.preventDefault();
+  });
+  file.addEventListener("change", async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    if (!PET_IMAGE_TYPES.includes(selected.type) || selected.size > 10_000_000) {
+      file.value = "";
+      feedback.textContent = "PNG, JPEG, WebP 이미지를 10MB 이하로 골라 주세요.";
+      return;
+    }
+    controls.disabled = true;
+    try {
+      const data = await rasterizePetImage(selected);
+      const image = await loadPetImage(data);
+      localStorage.setItem(PET_IMAGE_KEY, data);
+      petImage = image;
+      appearance.close();
+    } catch {
+      feedback.textContent = "이미지를 열거나 저장하지 못했어요.";
+    } finally {
+      file.value = "";
+      controls.disabled = false;
+    }
+  });
+  document.getElementById("pet-image-reset").addEventListener("click", () => {
+    try {
+      localStorage.removeItem(PET_IMAGE_KEY);
+      petImage = null;
+      appearance.close();
+    } catch {
+      feedback.textContent = "기본 구름 설정을 저장하지 못했어요.";
+    }
+  });
+  Promise.resolve().then(async () => {
+    const saved = localStorage.getItem(PET_IMAGE_KEY);
+    if (!saved) return;
+    const image = await loadPetImage(saved);
+    if (localStorage.getItem(PET_IMAGE_KEY) === saved) petImage = image;
+  }).catch(() => {});
+}
 
 // --- loop -----------------------------------------------------------------------------------------------
 async function start() {
@@ -424,6 +530,7 @@ async function start() {
     pos = { x: a.x1 - 40, y: a.y1 - 10 };
     await win.setPosition(new dpi.LogicalPosition(Math.round(pos.x), Math.round(pos.y)));
   }
+  setupAppearance();
   await poll();
   setInterval(poll, 2000);
   let moving = false;

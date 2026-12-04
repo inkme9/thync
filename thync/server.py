@@ -425,7 +425,7 @@ def session_state(n: dict) -> dict:
     state = ("waiting" if d.get("waiting") else "working" if d.get("claude_working")
              else "ended" if d.get("turn_ended") else "stalled")  # stalled: Claude's turn, but the log went quiet
     return {"session": n["id"], "title": n["name"], "host": d.get("host", ""), "state": state,
-            "background": "running" in n["roles"], "app_url": here_link(d)}
+            "background": "running" in n["roles"], "source": d.get("source", ""), "app_url": here_link(d)}
 
 
 # An app started from the macOS GUI has no /usr/local/bin on PATH, so the app bundle's CLI is the fallback.
