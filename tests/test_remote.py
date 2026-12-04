@@ -121,19 +121,21 @@ class HubTest(unittest.TestCase):
         self.r.fetch()
         local = session_log(self.dir, "bbbb-local", "/Users/me/tool/thync")
 
-        def states(ago=30):
+        def sessions(ago=30):
             with mock.patch.multiple(graph, SESSIONS=True, SOURCES={"claude_code"}), \
                     mock.patch.object(graph, "load_sessions", return_value=[(local, time.time() - ago, 0)]):
-                return {x["session"]: x["state"] for x in server.status_of(graph.build_graph(7))["sessions"]}
+                return {x["session"]: x for x in server.status_of(graph.build_graph(7))["sessions"]}
 
-        self.assertEqual(states(), {"session:aaaa-remote": "waiting", "session:bbbb-local": "working"})
+        active = sessions()
+        self.assertEqual({sid: (s["state"], s["source"]) for sid, s in active.items()},
+                         {"session:aaaa-remote": ("waiting", "claude_code"), "session:bbbb-local": ("working", "claude_code")})
         with local.path.open("a") as f:  # Claude ends its turn
             f.write(json.dumps({"type": "assistant", "timestamp": iso(5),
                                 "message": {"stop_reason": "end_turn", "content": []}}, separators=(",", ":")) + "\n")
         local.update()
-        self.assertEqual(states()["session:bbbb-local"], "ended")
+        self.assertEqual(sessions()["session:bbbb-local"]["state"], "ended")
         local.claude_turn = True  # Claude's turn, but the log went quiet
-        self.assertEqual(states(RUNNING_STALE + 1)["session:bbbb-local"], "stalled")
+        self.assertEqual(sessions(RUNNING_STALE + 1)["session:bbbb-local"]["state"], "stalled")
 
     def test_unreachable_remote_keeps_sessions_but_not_as_working(self):
         self.r.fetch()

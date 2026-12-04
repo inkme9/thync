@@ -24,7 +24,7 @@
         "visibleOnAllWorkspaces": true
       }
     ],
-    "security": { "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+    "security": { "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'" }
   },
   "bundle": {
     "active": true,

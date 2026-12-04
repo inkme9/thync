@@ -9,7 +9,7 @@ use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 /// $THYNC_HOME with a leading ~ expanded, as the hub does, else ~/.thync.
@@ -172,10 +172,11 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let open = MenuItem::with_id(app, "open", "thync 열기", true, None::<&str>)?;
-            let toggle = MenuItem::with_id(app, "toggle", "구름 숨기기 / 보이기", true, None::<&str>)?;
+            let toggle = MenuItem::with_id(app, "toggle", "캐릭터 숨기기 / 보이기", true, None::<&str>)?;
+            let appearance = MenuItem::with_id(app, "appearance", "캐릭터 이미지…", true, None::<&str>)?;
             let hub = MenuItem::with_id(app, "hub", "허브 켜기", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &toggle, &hub, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &toggle, &appearance, &hub, &quit])?;
             TrayIconBuilder::with_id("tray")
                 .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
                 .icon_as_template(true)
@@ -189,6 +190,13 @@ fn main() {
                     "toggle" => {
                         if let Some(w) = app.get_webview_window("pet") {
                             let _ = if w.is_visible().unwrap_or(true) { w.hide() } else { w.show() };
+                        }
+                    }
+                    "appearance" => {
+                        if let Some(w) = app.get_webview_window("pet") {
+                            let _ = w.show();
+                            let _ = w.set_focus();
+                            let _ = app.emit_to("pet", "choose-pet-image", ());
                         }
                     }
                     "hub" => {
