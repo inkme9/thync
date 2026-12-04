@@ -10,7 +10,7 @@
 | --- | --- |
 | 세션이 내 답을 기다림 | 멈춰서 선글라스를 올리고 통통 튑니다. 말풍선에 서버·세션·질문이 보이고, macOS 알림과 소리가 한 번 울립니다 |
 | 백그라운드 작업이나 2분 넘게 이어진 작업이 끝남 | 초록빛을 띠고 제자리에서 20초 동안 뛰며 ✓ 표시를 띄웁니다. 말풍선에 서버·세션이 보이고, 끝난 세션마다 macOS 알림이 한 번 울립니다. 짧게 주고받는 턴이 끝날 때는 조용합니다 |
-| Claude 가 혼자 작업 중 | 보라빛을 띠고 번개가 번쩍이며 빨리 돌아다닙니다. ⚡ 옆 숫자는 작업 중인 세션 수입니다 |
+| Agent working | 보라빛을 띠고 번개가 번쩍이며 빨리 돌아다닙니다. ⚡ 옆 숫자는 작업 중인 세션 수입니다 |
 | 내가 집중해서 작업 중 | 하늘색 빛을 띠고 천천히 다닙니다 |
 | 리뷰 요청이 있음 | 편지가 구름 주위를 돕니다 |
 | 아무 일 없음 | 천천히 떠다닙니다 |
@@ -22,7 +22,9 @@
   - 말풍선 마지막 줄이 누르면 어디로 가는지 알려 줍니다.
 - **끌기:** 원하는 곳으로 옮기면 잠시 그 자리에 머뭅니다.
 - **마우스 올리기:** 멈춰서 집중·작업·리뷰 수와 서버 연결 상태를 보여 줍니다.
-- **메뉴 막대 구름 아이콘:** thync 열기, 구름 숨기기/보이기, 허브 켜기, 종료가 있습니다. 앱은 Dock 에 나오지 않습니다.
+- **Menu bar** — Open Thync, show or hide the character, choose a character image, start the hub, or quit. Thync lives in the menu bar.
+- **Custom image** — Right-click the character or choose **캐릭터 이미지…** from the menu bar. Choose a PNG, JPEG, or WebP file up to 10 MB. Thync saves a resized copy on this Mac. Choose **기본 구름** to restore the default cloud.
+- **Completion** — The bubble and macOS notification name Claude or Codex when the hub knows the session source, including sessions without a desktop app link.
 
 ## 만들기와 실행
 
