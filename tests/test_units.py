@@ -46,6 +46,15 @@ class MergeUnits(unittest.TestCase):
         self.assertNotEqual(nodes["session:c"]["detail"]["unit"], kept)
         self.assertEqual(len([u for u in units if u.startswith("branch:")]), 2)
 
+    def test_a_handed_off_pr_with_no_node_does_not_break_the_graph(self):
+        # The hand-off record outlives the PR: it left the review lists and the session log never linked it.
+        s = session("a", "feat-x", f"/concord:review-until-approve {PR}", {})
+        with mock.patch.object(graph, "load_reflexes", return_value={PR: {}}):
+            g = self.build([s])
+        ids = {n["id"] for n in g["nodes"]}
+        self.assertIn("session:a", ids)
+        self.assertTrue(all(a in ids and b in ids for a, b in g["edges"]))
+
     def test_a_pr_from_another_repository_joins_nothing(self):
         other = "https://github.com/o/lib/pull/7"
         g = self.build([
