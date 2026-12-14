@@ -398,6 +398,9 @@ def build_graph(days: int = DEFAULT_DAYS) -> dict:
         u["count"] = sum(1 for n in nodes.values() if n["detail"]["unit"] == u["id"])
 
     activity.sort(key=lambda a: a["at"], reverse=True)
+    # A handed-off PR's session links to its PR even when no source drew that PR any more.
+    # Removed in place: mark_live's result depends on the set's iteration order, which a rebuilt set changes.
+    edges.difference_update([(a, b) for a, b in edges if a not in nodes or b not in nodes])
     focus_level = model.think(now, nodes, edges)
     # Background: my tickets still in progress that lost the competition for the workspace.
     ws_units = {n["detail"]["unit"] for n in nodes.values() if "focus" in n["roles"]}
