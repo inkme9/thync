@@ -105,6 +105,8 @@ fn show_main(app: &AppHandle) -> Result<(), String> {
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("thync")
         .inner_size(1400.0, 900.0)
+        // Tauri's own file-drop handler swallows the page's drag and drop (a review row dropped on the brain).
+        .disable_drag_drop_handler()
         // An obsidian:// or session link navigates this window (a note's link, a card's app button); keep the page.
         .on_navigation(|url| !open_in_app(url.as_str()))
         // window.open (the globe button, a detail link) opens nothing in a webview by itself: hand an http(s) url to the browser.
