@@ -97,7 +97,6 @@ fn open_url(url: &str) {
     let _ = Command::new("/usr/bin/open").arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
-/// Whether `url` is on the hub's origin, the only page the thync window keeps.
 fn same_origin(url: &tauri::Url, hub: &tauri::Url) -> bool {
     url.origin() == hub.origin()
 }
@@ -114,8 +113,6 @@ fn show_main(app: &AppHandle) -> Result<(), String> {
         // Tauri's own file-drop handler swallows the page's drag and drop (a review row dropped on the brain).
         .disable_drag_drop_handler()
         // An obsidian:// or session link navigates this window (a note's link, a card's app button); keep the page.
-        // Dropping a file or link on the page (the drop handler is off) must not replace the hub page either:
-        // an http(s) url goes to the browser, anything else off the hub is refused.
         .on_navigation(move |url| {
             if same_origin(url, &hub_url) {
                 return true;
