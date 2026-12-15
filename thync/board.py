@@ -22,7 +22,8 @@ def _auto_column(members: list[dict]) -> str:
         return "waiting"
     sources = [n for n in members if "last_at" in n["detail"]]
     statuses = {n["detail"].get("jira_status", "").lower() for n in members if _own_ticket(n)} - {""}
-    if any("focus" in n["roles"] or "running" in n["roles"] or n["detail"]["live"] for n in sources):
+    # A role on any member: an Obsidian note a session is editing carries its session's role without being a source.
+    if any("focus" in n["roles"] or "running" in n["roles"] for n in members) or any(n["detail"]["live"] for n in sources):
         return "doing"
     if any("review" in n["roles"] or "sent" in n["roles"] for n in members):
         return "todo" if any("review" in n["roles"] for n in members) else "doing"

@@ -51,7 +51,7 @@ def summarize(g: dict, profile: str | None = None, per_section: int = 0) -> str:
     handed = [c for c in g["board"] if c["column"] == "reflex" and (not profile or c["profile"] == profile)]
     return "\n\n".join([
         f"몰입 {round(g['focus_level'] * 100)}%",
-        section("집중", [line(n) for n in nodes if "focus" in n["roles"]]),
+        section("집중", [line(n) for n in nodes if "focus" in n["roles"] and "last_at" in n["detail"]]),
         section("백그라운드", [line(n) for n in nodes if "running" in n["roles"] and "last_at" in n["detail"]]),
         section("나에게 온 리뷰 요청", [line(n, str(n["detail"].get("text", ""))[:80]) for n in prs if "review" in n["roles"]]),
         section("리뷰를 기다리는 내 PR", [line(n, str(n["detail"].get("review_state", ""))) for n in prs if "sent" in n["roles"]]),

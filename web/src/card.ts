@@ -25,7 +25,8 @@ export function prLink(c: { id: string }): string | null {
 interface NodeLike { id: string; kind: string; detail: Record<string, unknown> }
 
 /** The node whose app button the card shows: its newest Obsidian note when the note is newer than the card's focus,
- *  else the focus. A note never becomes the focus while session logs are read (graph.py touch), so it is looked up. */
+ *  else the focus. While session logs are read a note is a source only for minutes after a hand edit (graph.py touch),
+ *  so it is looked up. */
 export function appNodeOf<N extends NodeLike>(c: { id: string; focus: string }, nodes: N[]): N | undefined {
   const at = (n: N) => Number(n.detail.last_at ?? n.detail.at ?? 0);
   const lead = nodes.find((n) => n.id === c.focus);

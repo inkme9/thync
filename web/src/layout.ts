@@ -107,7 +107,8 @@ export function toGraph(): BrainGraph {
   const notable = notableUnits(shown()); // same set main.ts restyles with
   const present = new Set(keep.map((n) => String(n.detail.unit)));
   const units = state.data.units.filter((u) => present.has(u.id));
-  const sessionsOf = (u: ApiUnit) => keep.filter((n) => isSource(n) && n.detail.unit === u.id && !n.detail.reflex);
+  // Sources, plus Obsidian notes a session edited: those carry their session's role without being sources.
+  const sessionsOf = (u: ApiUnit) => keep.filter((n) => (isSource(n) || n.detail.edited_by !== undefined) && n.detail.unit === u.id && !n.detail.reflex);
   const lastPrompt = (u: ApiUnit) => Math.max(0, ...sessionsOf(u).map((n) => Number(n.detail.last_at) || 0));
   const tierOf = (u: ApiUnit): number => {
     const ss = sessionsOf(u);

@@ -5,6 +5,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ["THYNC_HOME"] = tempfile.mkdtemp()  # even when the shell sets it: tests delete card files
@@ -446,6 +447,125 @@ class Graph(unittest.TestCase):
         dumped = json.dumps(self.build(), ensure_ascii=False)
         self.assertNotIn("나가면 안 됩니다", dumped)
         self.assertNotIn("이 문장은", dumped)
+
+
+
+class GraphWithSessions(unittest.TestCase):
+    """With session logs: a note a session edits shines with that session; a note edited by hand shines on its own."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        (self.root / "real").mkdir()
+        # The vault is configured through a symlink; sessions log the real path.
+        os.symlink(self.root / "real", self.root / "vault")
+        self.vaults = [{"name": "vault", "path": str(self.root / "vault"), "profile": "개인"}]
+
+    def session(self, files: dict, prompt_ago: float = 60, working: bool = False, raw: dict = None):
+        iso = lambda ago: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - ago))  # noqa: E731
+        return SimpleNamespace(id="s", source="claude_code", cwd="/home/me/app", branch="", title="노트 정리",
+                               ai_title="", prompts=[(iso(prompt_ago), "노트 정리")], prs={},
+                               files={**{str(self.root / "real" / f): iso(ago) for f, ago in files.items()},
+                                      **{f: iso(ago) for f, ago in (raw or {}).items()}}, events=[],
+                               claude_turn=working, waiting=None, app_url="", web_url="")
+
+    def build(self, sessions, names=None) -> dict:
+        with mock.patch.multiple(graph, SESSIONS=True, SOURCES={"claude_code", "obsidian"}), \
+                mock.patch.object(graph, "load_names", return_value=names or {}), \
+                mock.patch.object(graph, "load_sessions", return_value=[(s, time.time() - 30, 0) for s in sessions]), \
+                mock.patch.object(graph.ask, "held_for", return_value=None), \
+                mock.patch.multiple(obsidian, OBSIDIAN_VAULTS=self.vaults, CARDS_DIR=self.root / "cards",
+                                    _notes=(0.0, []), _threaded=False):
+            g = graph.build_graph(7)
+        self.nodes = {n["id"]: n for n in g["nodes"]}
+        self.edges = {tuple(e) for e in g["edges"]}
+        self.cards = {c["id"]: c for c in g["board"]}
+        return g
+
+    def test_a_focused_session_editing_a_note_lights_it_and_is_named(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 60})])
+        note = self.nodes["obsidian:vault:회의록.md"]
+        self.assertIn(("obsidian:vault:회의록.md", "session:s"), self.edges)
+        self.assertNotIn(f"file:{self.root / 'real' / '회의록.md'}", self.nodes)  # the note, not a second file node
+        self.assertIn("focus", note["roles"])
+        self.assertGreaterEqual(note["glow"], 0.55)
+        self.assertEqual(note["detail"]["edited_by"], "노트 정리")
+        self.assertNotIn("last_at", note["detail"])  # the session is the activity, not the note
+
+    def test_a_background_session_editing_a_note_runs_it(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 60}, prompt_ago=config.BACKGROUND_SEC + 60, working=True)])
+        self.assertIn("running", self.nodes["obsidian:vault:회의록.md"]["roles"])
+
+    def test_a_note_edited_by_hand_is_my_activity_while_fresh(self):
+        write(self.root / "real" / "방금.md", age=60)
+        write(self.root / "real" / "아까.md", age=config.LIVE_FILE_SEC + 60)
+        self.build([self.session({}, prompt_ago=3 * 3600)])
+        fresh, old = self.nodes["obsidian:vault:방금.md"], self.nodes["obsidian:vault:아까.md"]
+        self.assertIn("last_at", fresh["detail"])
+        self.assertIn("focus", fresh["roles"])
+        self.assertNotIn("last_at", old["detail"])
+        self.assertNotIn("focus", old["roles"])
+
+    def test_a_note_stored_decomposed_matches_the_composed_path_the_session_logged(self):
+        import unicodedata
+        write(self.root / "real" / (unicodedata.normalize("NFD", "회의록") + ".md"), age=60)
+        self.build([self.session({"회의록.md": 60})])
+        (nid,) = [i for i in self.nodes if i.startswith("obsidian:")]
+        self.assertIn((nid, "session:s"), self.edges)
+        self.assertNotIn("last_at", self.nodes[nid]["detail"])
+        self.assertFalse([i for i in self.nodes if i.startswith("file:")])
+
+    def test_a_session_editing_many_notes_keeps_them_all_and_its_own_focus(self):
+        for i in range(12):
+            write(self.root / "real" / f"n{i}.md", age=60 + i)
+        self.build([self.session({f"n{i}.md": 60 + i for i in range(12)}, prompt_ago=300)])
+        notes = [n for i, n in self.nodes.items() if i.startswith("obsidian:")]
+        self.assertEqual(len(notes), 12)
+        self.assertFalse([n["id"] for n in notes if "last_at" in n["detail"]])  # none passes for a hand edit
+        self.assertTrue(all("focus" in n["roles"] and n["detail"]["edited_by"] for n in notes))
+        self.assertIn("focus", self.nodes["session:s"]["roles"])
+
+    def test_a_write_delayed_by_a_permission_prompt_still_belongs_to_the_session(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 15 * 60})])
+        note = self.nodes["obsidian:vault:회의록.md"]
+        self.assertNotIn("last_at", note["detail"])
+        self.assertIn("focus", note["roles"])
+
+    def test_a_renamed_session_is_named_by_its_new_name(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 60})], names={"session:s": "내가 붙인 이름"})
+        self.assertEqual(self.nodes["obsidian:vault:회의록.md"]["detail"]["edited_by"], "내가 붙인 이름")
+
+    def test_a_logged_path_with_a_nul_character_is_skipped(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 60}, raw={"/tmp/a\x00b.md": 60})])
+        self.assertIn(("obsidian:vault:회의록.md", "session:s"), self.edges)
+
+    def test_the_card_of_a_note_a_session_is_editing_is_in_progress(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        self.build([self.session({"회의록.md": 60})])
+        self.assertEqual(self.cards["obsidian:vault:회의록.md"]["column"], "doing")
+
+    def test_the_agent_summary_lists_only_sources_under_focus(self):
+        write(self.root / "real" / "회의록.md", age=60)
+        from thync import mcp
+        text = mcp.summarize(self.build([self.session({"회의록.md": 60})]))
+        focus = text.split("\n\n")[1]
+        self.assertIn("노트 정리", focus)
+        self.assertNotIn("회의록", focus)
+
+    def test_a_note_card_carries_the_time_of_its_edit(self):
+        write(self.root / "real" / "방금.md", age=60)
+        self.build([self.session({}, prompt_ago=3 * 3600)])
+        self.assertGreater(self.cards["obsidian:vault:방금.md"]["updated"], time.time() - 3600)
+
+    def test_a_hand_edited_note_competes_with_a_focused_session(self):
+        write(self.root / "real" / "방금.md", age=30)
+        self.build([self.session({}, prompt_ago=60)])
+        self.assertIn("focus", self.nodes["obsidian:vault:방금.md"]["roles"])
+        self.assertIn("focus", self.nodes["session:s"]["roles"])
 
 
 if __name__ == "__main__":

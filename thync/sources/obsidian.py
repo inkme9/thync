@@ -63,6 +63,16 @@ def fold(name: str) -> str:
     return unicodedata.normalize("NFC", name).lower()
 
 
+def same_file(path: str) -> str:
+    """The form a note's path and a path from a session log are compared in: symlinks resolved and the name
+    composed (NFC), since the vault listing can return a Korean name decomposed while the log has it composed.
+    "" for a path that cannot name a file, such as one with a NUL character from a log."""
+    try:
+        return unicodedata.normalize("NFC", os.path.realpath(path))
+    except (ValueError, OSError):
+        return ""
+
+
 def _tag(raw: str) -> str:
     t = fold(raw.strip().strip("'\"").lstrip("#"))
     return t if re.fullmatch(r"[\w/-]+", t) and any(c.isalpha() for c in t) else ""
@@ -147,7 +157,7 @@ def scan(now: float) -> list[dict]:
         rel = Path(path).relative_to(vault["path"]).as_posix()
         # A clock set wrong or a sync tool can date a file in the future; it was edited now at the latest.
         notes.append({"vault": vault["name"], "rel": rel, "title": Path(path).stem, "profile": vault["profile"],
-                      "at": min(at, now),
+                      "at": min(at, now), "path": path,
                       "url": "obsidian://open?path=" + urllib.parse.quote(path, safe=""), **extract(text)})
     order = {v["name"]: i for i, v in enumerate(OBSIDIAN_VAULTS)}
     return sorted(notes, key=lambda n: (order[n["vault"]], n["rel"]))
