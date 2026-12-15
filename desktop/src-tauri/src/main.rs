@@ -97,19 +97,34 @@ fn open_url(url: &str) {
     let _ = Command::new("/usr/bin/open").arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
+/// Whether `url` is on the hub's origin, the only page the thync window keeps.
+fn same_origin(url: &tauri::Url, hub: &tauri::Url) -> bool {
+    url.origin() == hub.origin()
+}
+
 fn show_main(app: &AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("main") {
         return w.show().and_then(|_| w.unminimize()).and_then(|_| w.set_focus()).map_err(|e| e.to_string());
     }
     let url: tauri::Url = format!("{}/#t={}", hub()?, token().unwrap_or_default()).parse().map_err(|e| format!("{e}"))?;
+    let hub_url = url.clone();
     let w = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
         .title("thync")
         .inner_size(1400.0, 900.0)
         // Tauri's own file-drop handler swallows the page's drag and drop (a review row dropped on the brain).
         .disable_drag_drop_handler()
         // An obsidian:// or session link navigates this window (a note's link, a card's app button); keep the page.
-        // A file dropped on the page (the drop handler is off, below) must not replace the hub page.
-        .on_navigation(|url| url.scheme() != "file" && !open_in_app(url.as_str()))
+        // Dropping a file or link on the page (the drop handler is off) must not replace the hub page either:
+        // an http(s) url goes to the browser, anything else off the hub is refused.
+        .on_navigation(move |url| {
+            if same_origin(url, &hub_url) {
+                return true;
+            }
+            if !open_in_app(url.as_str()) && matches!(url.scheme(), "http" | "https") {
+                open_url(url.as_str());
+            }
+            false
+        })
         // window.open (the globe button, a detail link) opens nothing in a webview by itself: hand an http(s) url to the browser.
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https") {
@@ -229,7 +244,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_session_link, port_of};
+    use super::{is_session_link, port_of, same_origin};
     use serde_json::json;
 
     #[test]
@@ -243,6 +258,16 @@ mod tests {
         assert_eq!(port_of(Some(&json!({"port": [8766]}))), None);
         assert_eq!(port_of(Some(&json!({"port": null}))), None);
         assert_eq!(port_of(Some(&json!([]))), None);
+    }
+
+    #[test]
+    fn only_the_hub_origin_keeps_the_window() {
+        let hub: tauri::Url = "http://127.0.0.1:8765/#t=x".parse().unwrap();
+        let on = |u: &str| same_origin(&u.parse().unwrap(), &hub);
+        assert!(on("http://127.0.0.1:8765/status.json"));
+        assert!(!on("file:///etc/passwd"));
+        assert!(!on("https://example.com/"));
+        assert!(!on("http://127.0.0.1:9999/"));
     }
 
     #[test]
