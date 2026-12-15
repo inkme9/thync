@@ -61,6 +61,7 @@ function nameField(label: string, id: string, current: string, auto: string, isC
 }
 
 // A link opens one tab per URL: clicking it again brings that tab forward instead of opening another.
+// The desktop window opens the url in the default browser itself, so there each click opens a tab.
 // ponytail: only tabs opened since this page loaded are remembered; after a reload the named window is reused instead.
 const openedTabs = new Map<string, Window>();
 export function openOnce(url: string): void {

@@ -89,13 +89,12 @@ fn open_in_app(url: &str) -> bool {
     if !url.starts_with("obsidian:") && !is_session_link(url) {
         return false;
     }
-    let _ = Command::new("/usr/bin/open")
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+    open_url(url);
     true
+}
+
+fn open_url(url: &str) {
+    let _ = Command::new("/usr/bin/open").arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
 }
 
 fn show_main(app: &AppHandle) -> Result<(), String> {
@@ -111,7 +110,7 @@ fn show_main(app: &AppHandle) -> Result<(), String> {
         // window.open (the globe button, a detail link) opens nothing in a webview by itself: hand an http(s) url to the browser.
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https") {
-                let _ = Command::new("/usr/bin/open").arg(url.as_str()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+                open_url(url.as_str());
             }
             tauri::webview::NewWindowResponse::Deny
         })
