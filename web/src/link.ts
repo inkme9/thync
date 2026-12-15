@@ -49,3 +49,7 @@ export function linkKind(url: string): LinkKind {
   if (/^obsidian:\/\/open\?/.test(url) || SESSION_LINK.test(url)) return "app";
   return null;
 }
+
+/** Whether a drag carries a file or a link from outside the thync page. Dropped on the page it would navigate the window
+ *  (WebKit's default), so the page cancels it; the page's own drags (a review row, a board card) carry neither type. */
+export const externalDrag = (types: readonly string[]): boolean => types.includes("Files") || types.includes("text/uri-list");

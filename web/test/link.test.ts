@@ -60,3 +60,11 @@ test("a session opens in its desktop app where it can, else on its claude.ai pag
   assert.deepEqual(appLink(node, "mini.tail1234.ts.net"), { url: web, app: "Claude", note: false, web: true });
   assert.equal(appLink({ kind: "workThread", detail: { app_url: "codex://threads/01a1a896-b8b6-7a73-a3b8-0cc8e38e7278" } }, "mini.tail1234.ts.net"), null);
 });
+
+test("only a drag carrying a file or a link counts as an outside drag", async () => {
+  const { externalDrag } = await import("../src/link.ts");
+  assert.equal(externalDrag(["Files"]), true);
+  assert.equal(externalDrag(["text/uri-list", "text/plain"]), true);
+  assert.equal(externalDrag(["application/x-thync-node"]), false);
+  assert.equal(externalDrag(["text/plain"]), false);
+});
