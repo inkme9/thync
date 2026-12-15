@@ -108,7 +108,8 @@ fn show_main(app: &AppHandle) -> Result<(), String> {
         // Tauri's own file-drop handler swallows the page's drag and drop (a review row dropped on the brain).
         .disable_drag_drop_handler()
         // An obsidian:// or session link navigates this window (a note's link, a card's app button); keep the page.
-        .on_navigation(|url| !open_in_app(url.as_str()))
+        // A file dropped on the page (the drop handler is off, below) must not replace the hub page.
+        .on_navigation(|url| url.scheme() != "file" && !open_in_app(url.as_str()))
         // window.open (the globe button, a detail link) opens nothing in a webview by itself: hand an http(s) url to the browser.
         .on_new_window(|url, _| {
             if matches!(url.scheme(), "http" | "https") {
