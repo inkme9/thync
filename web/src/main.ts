@@ -6,7 +6,7 @@ import { isModalOpen, openDetail } from "./detail.ts";
 import { toGraph } from "./layout.ts";
 import { reactToChanges, renderLive, resetLive } from "./live.ts";
 import { NODE_DRAG, renderPanel, setStatus } from "./panel.ts";
-import { externalDrag } from "./link.ts";
+import { hasFileOrUriList } from "./link.ts";
 import { openReflex } from "./reflex.ts";
 import { renderer } from "./renderer.ts";
 import { notableUnits, onBrain, recall, remember, shown, state } from "./state.ts";
@@ -111,7 +111,7 @@ document.addEventListener("dragstart", (e) => { if (e.dataTransfer?.types.includ
 document.addEventListener("dragend", () => { if (spineMark.classList.contains("on")) showSpine(false); });
 // A file or link dropped from outside would load in this window; cancelling the drop keeps the hub page,
 // including for the urls the desktop window's navigation check never sees (an unparseable host).
-for (const type of ["dragover", "drop"]) document.addEventListener(type, (e) => { if (externalDrag([...(e as DragEvent).dataTransfer?.types ?? []])) e.preventDefault(); });
+for (const type of ["dragover", "drop"]) document.addEventListener(type, (e) => { if (hasFileOrUriList([...(e as DragEvent).dataTransfer?.types ?? []])) e.preventDefault(); });
 brainBox.addEventListener("dragover", (e) => {
   if (!e.dataTransfer?.types.includes(NODE_DRAG)) return;
   e.preventDefault();

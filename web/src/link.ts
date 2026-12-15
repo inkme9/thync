@@ -50,4 +50,4 @@ export function linkKind(url: string): LinkKind {
   return null;
 }
 
-export const externalDrag = (types: readonly string[]): boolean => types.includes("Files") || types.includes("text/uri-list");
+export const hasFileOrUriList = (types: readonly string[]): boolean => types.includes("Files") || types.includes("text/uri-list");
