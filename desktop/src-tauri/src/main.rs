@@ -108,6 +108,13 @@ fn show_main(app: &AppHandle) -> Result<(), String> {
         .inner_size(1400.0, 900.0)
         // An obsidian:// or session link navigates this window (a note's link, a card's app button); keep the page.
         .on_navigation(|url| !open_in_app(url.as_str()))
+        // window.open (the globe button, a detail link) opens nothing in a webview by itself: hand an http(s) url to the browser.
+        .on_new_window(|url, _| {
+            if matches!(url.scheme(), "http" | "https") {
+                let _ = Command::new("/usr/bin/open").arg(url.as_str()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+            }
+            tauri::webview::NewWindowResponse::Deny
+        })
         .build()
         .map_err(|e| e.to_string())?;
     w.set_focus().map_err(|e| e.to_string())
