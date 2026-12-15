@@ -49,3 +49,5 @@ export function linkKind(url: string): LinkKind {
   if (/^obsidian:\/\/open\?/.test(url) || SESSION_LINK.test(url)) return "app";
   return null;
 }
+
+export const hasFileOrUriList = (types: readonly string[]): boolean => types.includes("Files") || types.includes("text/uri-list");
